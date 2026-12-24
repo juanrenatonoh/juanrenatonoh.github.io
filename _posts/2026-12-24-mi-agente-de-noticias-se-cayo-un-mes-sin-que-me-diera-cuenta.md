@@ -5,84 +5,43 @@ date: 2026-12-24
 author: Juan Renato Noh
 ---
 
-Durante un mes, el agente que genera *El Resumen Campeche* dejó de publicar sin avisarme.
+Hoy decidí hacer una revisión de un experimento que se me ocurrió hace un par de meses: generar un canal informativo totalmente automatizado usando un LLM. La idea era construirlo, dejarlo trabajar solo sin mi intervención y después evaluar qué pasaba.
 
-No fue un problema visible en la página. El sitio seguía funcionando y las noticias anteriores seguían disponibles. El fallo estaba en la tarea que debía crear una nueva edición todos los días. Como nadie estaba revisando si llegaban nuevas entradas, la ausencia pasó desapercibida.
-
-Esa experiencia me recordó una diferencia importante: tener un agente que puede ejecutarse no es lo mismo que tener un sistema que sabemos que sigue ejecutándose.
+La intención original era mantenerlo a costo cero, como todo MVP. Sin embargo, esto no nos deja fuera de los cambios que sufran las políticas de las solicitudes gratuitas. En este caso, el modelo de Gemini que estábamos usando salió del esquema gratuito sin que lo notáramos, lo que provocó la caída del servicio por un tiempo.
 
 <!--more-->
 
-## El fallo no estaba en la idea, sino en la operación
+## Los aprendizajes técnicos
 
-Un agente puede usar fuentes confiables, procesar información y redactar una noticia correctamente. Pero si su ejecución termina con un error, si se agota una cuota, si cambia una API o si el entorno pierde conectividad, todavía necesitamos una forma de detectarlo.
+Dentro de los resultados técnicos, vi que no estamos inventando el hilo negro en el consumo de APIs, pero hay que contemplar lo básico: **tolerancia a fallos y fallbacks**. La API de Gemini es muy parecida a la de Claude y nos da el patrón correcto para hacer las llamadas, donde es clave:
 
-En este caso, asumir que todo seguía funcionando fue el principal problema. Las ejecuciones exitosas anteriores habían creado una sensación de estabilidad que no comprobaba el estado actual.
+* **Manejar los errores:** En este caso el `429`, que nos indica que ya no tenemos llamadas disponibles, y comunicarlo para enterarnos al momento.
+* **Reintentos con *exponential backoff*:** Para manejar errores temporales del servidor sin saturar la API.
+* **Contar con un fallback:** Tener un modelo adicional para cuando el principal falle. Aunque sea un MVP a costo cero, siempre se puede configurar un segundo modelo gratuito como respaldo para no quedarnos tirados.
 
-El resultado fue silencioso: el sistema no dejó de existir, pero dejó de cumplir su objetivo.
+## La parte de negocio y la realidad de la IA
 
-## La observabilidad debe ser parte del producto
+Lo siguiente fue evaluar la parte de negocio; es decir, qué tan capaz es el modelo resolviendo, informando y qué tantos errores cometió. Aquí noté dos cosas:
 
-Cuando construimos software tradicional, solemos monitorear disponibilidad, errores y tiempos de respuesta. Con los agentes ocurre lo mismo, pero existen métricas adicionales que debemos considerar:
+1. Mucho de lo que nos venden sobre la inteligencia artificial todavía es marketing, porque seguía existiendo una tasa de error en el *output*.
+2. Esto lo asumo por dos razones: por un lado, al *prompt* le hacía falta pulirlo; y por otro, faltaba una etapa de verificación en cada respuesta para ir ajustándolo.
 
-- ¿Cuándo fue la última ejecución?
-- ¿Se generó una edición nueva?
-- ¿El proceso encontró una fuente nueva?
-- ¿Los resultados fueron publicados?
-- ¿Hubo cambios en la calidad o la cantidad de información?
-- ¿El proceso pudo fallar sin producir una alerta?
+De esto último estoy seguro que es necesario, pero aquí me quedo corto porque no soy editor ni experto en noticias. Y a cualquier editor de noticias experto le digo: **todavía tienes empleo**, porque se me hace crítico el no desinformar a la población.
 
-Registrar solo el resultado final no basta. También necesitamos saber si el agente hizo el trabajo esperado y cuándo fue la última vez que pudo demostrarlo.
+## Observaciones finales
 
-## Una alerta no debe depender de que alguien revise
+Mis observaciones finales del experimento son las que la industria ya sabe: los LLM nos reducen mucho trabajo clasificando, organizando e incluso investigando, pero todavía es necesario tener un humano verificando la información.
 
-Para evitar que vuelva a ocurrir el mismo problema, el sistema necesita una alarma positiva o negativa. Una alarma positiva confirma que el agente llegó a publicar. Una negativa indica que no se recibió la señal esperada dentro de un plazo razonable.
+Al final, sabiendo conceptos de una API como Claude se facilita el manejo de las demás, y para un MVP a costo cero Gemini sigue siendo una gran opción, aunque poco a poco vaya moviendo sus políticas.
 
-Es decir, una señal como «la publicación de hoy todavía no existe» debe ser tan importante como «la ejecución lanzó un error».
+Por cierto, aquí dejo los links para aprender a gestionar los errores de una API LLM; considero que aplican a cualquiera:
 
-La detección puede ser simple:
+- https://platform.claude.com/docs/en/api/handle-errors
+- https://aistudio.google.com/docs/api-errors
 
-1. Cada ejecución registra una fecha y hora.
-2. Cada publicación exitosa guarda su identificador y estado.
-3. Una tarea periódica verifica si hubo una ejecución reciente.
-4. Si el plazo se excede, se envía una alerta por correo, mensajería o otro canal.
+Y este es el humilde experimento:
 
-Lo importante no es la tecnología específica, sino que alguien sea notificado antes de que la falta de actividad se convierta en un hábito invisible.
-
-## Más registros, mejores decisiones
-
-También aprendí que los logs deben explicar qué ocurrió, no solamente que algo terminó.
-
-Un registro útil debería incluir:
-
-- Hora de inicio y finalización.
-- Estado de cada fuente consultada.
-- Cantidad de elementos encontrados.
-- Resultado de la generación.
-- Resultado de la publicación.
-- Errores completos y contexto suficiente para reproducirlos.
-
-Esta información permite distinguir entre distintas situaciones: una fuente sin publicaciones no es lo mismo que una fuente caída; un contenido vacío no es lo mismo que una publicación rechazada.
-
-Si todas esas posibilidades se registran como «ejecución completada», el diagnóstico siempre será más difícil.
-
-## El mejor diseño es el que anticipa el olvido
-
-Este incidente no terminó con una conclusión técnica aislada. Cambió la forma en que considero los sistemas autónomos.
-
-Un agente no debería depender de que yo entre al sitio para descubrir si sigue trabajando. Debe poder responder tres preguntas:
-
-- ¿Estás vivo?
-- ¿Qué hiciste desde la última ejecución?
-- ¿Necesitas ayuda?
-
-Crear esas respuestas no convierte al agente en más inteligente, pero sí lo hace más operativo y confiable.
-
-Para mí, esta fue la lección central: cuando construimos agentes, automatizar una tarea es solo el primer paso. El siguiente es diseñar señales que permitan saber cuándo el sistema dejó de cumplirla.
-
-Una ejecución correcta no demuestra la ausencia de fallos futuros. Una ejecución correcta demuestra que, en ese momento, el proceso llegó a su objetivo.
-
-Y sin observabilidad, ni siquiera podemos saber cuándo dejó de hacerlo.
+- https://www.facebook.com/elresumencampeche
 
 ---
 
